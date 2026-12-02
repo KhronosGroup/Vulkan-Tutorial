@@ -100,7 +100,7 @@ function (add_shaders_target TARGET)
     COMMAND glslang::validator
     ARGS --target-env vulkan1.0 ${SHADER_SOURCES} --quiet
     WORKING_DIRECTORY ${SHADERS_DIR}
-    DEPENDS ${SHADER_SOURCES}
+    DEPENDS ${SHADER_SOURCES} ${SHADERS_DIR}
     COMMENT "Compiling Shaders for ${TARGET}"
     VERBATIM
     )
@@ -128,7 +128,7 @@ function (add_slang_shader_target TARGET)
     OUTPUT  ${SHADERS_DIR}/slang.spv
     COMMAND ${SLANGC_EXECUTABLE} ${SHADER_SOURCES} -target spirv -profile spirv_1_4+spvRayQueryKHR -emit-spirv-directly -fvk-use-entrypoint-name ${ENTRY_POINTS} -o slang.spv
     WORKING_DIRECTORY ${SHADERS_DIR}
-    DEPENDS ${SHADER_SOURCES}
+    DEPENDS ${SHADER_SOURCES} ${SHADERS_DIR}
     COMMENT "Compiling Slang Shaders for ${TARGET}"
     VERBATIM
   )

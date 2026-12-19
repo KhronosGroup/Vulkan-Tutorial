@@ -91,16 +91,18 @@ function (add_shaders_target TARGET)
   else()
     set (SHADERS_DIR ${CMAKE_BINARY_DIR}/${SHADER_CHAPTER_NAME}/shaders)
   endif()
+  set (SHADERS_DIR_STAMP ${SHADERS_DIR}/.glsl-directory.stamp)
   add_custom_command (
-    OUTPUT ${SHADERS_DIR}
+    OUTPUT ${SHADERS_DIR_STAMP}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${SHADERS_DIR}
+    COMMAND ${CMAKE_COMMAND} -E touch ${SHADERS_DIR_STAMP}
     )
   add_custom_command (
     OUTPUT ${SHADERS_DIR}/frag.spv ${SHADERS_DIR}/vert.spv
     COMMAND glslang::validator
     ARGS --target-env vulkan1.0 ${SHADER_SOURCES} --quiet
     WORKING_DIRECTORY ${SHADERS_DIR}
-    DEPENDS ${SHADER_SOURCES}
+    DEPENDS ${SHADER_SOURCES} ${SHADERS_DIR_STAMP}
     COMMENT "Compiling Shaders for ${TARGET}"
     VERBATIM
     )
@@ -115,20 +117,22 @@ function (add_slang_shader_target TARGET)
   else()
     set (SHADERS_DIR ${CMAKE_BINARY_DIR}/${SHADER_CHAPTER_NAME}/shaders)
   endif()
+  set (SHADERS_DIR_STAMP ${SHADERS_DIR}/.slang-directory.stamp)
   file(GLOB HAS_COMPUTE ${CHAPTER_SHADER}.comp)
   set (ENTRY_POINTS -entry vertMain -entry fragMain)
   if(HAS_COMPUTE)
     list(APPEND ENTRY_POINTS -entry compMain)
   endif()
   add_custom_command (
-    OUTPUT ${SHADERS_DIR}
+    OUTPUT ${SHADERS_DIR_STAMP}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${SHADERS_DIR}
+    COMMAND ${CMAKE_COMMAND} -E touch ${SHADERS_DIR_STAMP}
   )
   add_custom_command (
     OUTPUT  ${SHADERS_DIR}/slang.spv
     COMMAND ${SLANGC_EXECUTABLE} ${SHADER_SOURCES} -target spirv -profile spirv_1_4+spvRayQueryKHR -emit-spirv-directly -fvk-use-entrypoint-name ${ENTRY_POINTS} -o slang.spv
     WORKING_DIRECTORY ${SHADERS_DIR}
-    DEPENDS ${SHADER_SOURCES}
+    DEPENDS ${SHADER_SOURCES} ${SHADERS_DIR_STAMP}
     COMMENT "Compiling Slang Shaders for ${TARGET}"
     VERBATIM
   )

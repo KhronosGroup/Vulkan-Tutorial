@@ -542,9 +542,10 @@ jobs:
             /usr/local/include/ktx
             /usr/local/lib/libktx*
             /usr/local/include/tinygltf
-          key: android-libs-${{ hashFiles('attachments/android/app/src/main/cpp/CMakeLists.txt') }}
+          # Includes the KTX version, so that a cached build of an older KTX isn't restored
+          key: android-libs-ktx-v4.4.2-${{ hashFiles('attachments/android/app/src/main/cpp/CMakeLists.txt') }}
           restore-keys: |
-            android-libs-
+            android-libs-ktx-v4.4.2-
 
       - name: Cache Gradle packages
         uses: actions/cache@v3
@@ -608,13 +609,16 @@ jobs:
             echo "KTX library already installed from cache"
           else
             echo "Installing KTX library..."
-            git clone --depth 1 --branch v4.1.0 https://github.com/KhronosGroup/KTX-Software.git
+            # Same version as attachments/CMake/FindKTX.cmake
+            git clone --depth 1 --branch v4.4.2 https://github.com/KhronosGroup/KTX-Software.git
             cd KTX-Software
             mkdir build && cd build
             cmake .. -DCMAKE_BUILD_TYPE=Release \
                     -DKTX_FEATURE_TOOLS=OFF \
                     -DKTX_FEATURE_DOC=OFF \
+                    -DKTX_FEATURE_TESTS=OFF \
                     -DKTX_FEATURE_LOADTEST_APPS=OFF \
+                    -DBASISU_SUPPORT_SSE=OFF \
                     -DCMAKE_C_COMPILER_LAUNCHER=ccache \
                     -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
             cmake --build . --config Release --parallel 4

@@ -120,12 +120,13 @@ your own in terms of code structuring.
 To make it easier to learn to work with Vulkan, we'll be using the newer
 https://github.com/KhronosGroup/Vulkan-Hpp[Vulkan-Hpp] bindings that
   abstract some of the dirty work and help prevent certain classes of errors.
-We'll also use Vulkan RAII and, optionally, the Vulkan C{pp}20 module. The
-attachments template has modules disabled by default for maximum compatibility,
-but we recommend enabling them if your toolchain supports it. With this
-combination, we show how to use Vulkan in a way that translates directly into
-large projects where C{pp} libraries have traditionally caused long build times,
-while also showing one method of making Vulkan a joy to work with.
+We'll also use Vulkan RAII. You can use Vulkan-Hpp either through its headers
+or as a C{pp}20 module, which can shorten build times in large projects but
+needs a recent toolchain. Every chapter's code works with both, and the
+xref:02_Build_and_development_environment.adoc#_vulkan_hpp_headers_or_c20_module[development environment]
+chapter describes how to choose between each option. With this combination, we show how to use
+Vulkan in a way that translates directly into large projects, while also
+showing one method of making Vulkan a joy to work with.
 
 == License
 

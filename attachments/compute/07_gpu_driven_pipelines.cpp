@@ -26,12 +26,6 @@
 #include <stdexcept>
 #include <vector>
 
-#if defined(__INTELLISENSE__) || !defined(USE_CPP20_MODULES)
-#    include <vulkan/vulkan_raii.hpp>
-#else
-import vulkan_hpp;
-#endif
-
 #ifdef ANDROID_BUILD
 #  include "glfw_android_shim.h"
 #else
@@ -43,6 +37,12 @@ import vulkan_hpp;
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+
+#if defined(__INTELLISENSE__) || !defined(USE_CPP20_MODULES)
+#    include <vulkan/vulkan_raii.hpp>
+#else
+import vulkan;
+#endif
 
 // ---------------------------------------------------------------------------
 // Constants

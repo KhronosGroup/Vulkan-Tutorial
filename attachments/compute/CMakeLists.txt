@@ -4,11 +4,16 @@ project(VulkanAdvancedCompute)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/../CMake")
 
-option(ENABLE_CPP20_MODULE "Enable C++ 20 module support for Vulkan" OFF)
+include(CMakeDependentOption)
 
-if(ENABLE_CPP20_MODULE)
-  set(CMAKE_CXX_SCAN_FOR_MODULES ON)
-endif()
+# As in Vulkan-Headers, the Vulkan-Hpp C++20 module is available when CMake can build `import std;` for this
+# generator, compiler and standard library, in which case it sets CMAKE_CXX_STDLIB_MODULES_JSON.
+# See https://cmake.org/cmake/help/latest/manual/cmake-cxxmodules.7.html
+cmake_dependent_option(VULKAN_HPP_MODULE_AVAILABLE "Allow the Vulkan-Hpp C++20 module" ON
+  [[ CMAKE_CXX_STDLIB_MODULES_JSON ]] OFF)
+
+# Choose how the samples use Vulkan-Hpp: OFF includes the headers, ON imports the C++20 module (`import vulkan;`)
+option(ENABLE_CPP20_MODULE "Import the Vulkan-Hpp C++20 module instead of including the headers" OFF)
 
 find_package(glfw3 REQUIRED)
 find_package(glm REQUIRED)
@@ -16,30 +21,52 @@ find_package(Vulkan 1.4.335 REQUIRED)
 find_package(stb REQUIRED)
 set(STB_INCLUDEDIR ${stb_INCLUDE_DIRS})
 
-if(ENABLE_CPP20_MODULE)
-  add_library(VulkanCppModule)
-  add_library(Vulkan::cppm ALIAS VulkanCppModule)
-  target_compile_definitions(VulkanCppModule
-    PUBLIC VULKAN_HPP_DISPATCH_LOADER_DYNAMIC=1 VULKAN_HPP_NO_STRUCT_CONSTRUCTORS=1)
-  target_include_directories(VulkanCppModule PUBLIC "${Vulkan_INCLUDE_DIR}")
-  target_link_libraries(VulkanCppModule PUBLIC Vulkan::Vulkan)
-  set_target_properties(VulkanCppModule PROPERTIES CXX_STANDARD 20)
-  if(MSVC)
-    target_compile_options(VulkanCppModule PRIVATE
-      /std:c++latest /permissive- /Zc:__cplusplus /EHsc /Zc:preprocessor /translateInclude)
-  endif()
-  target_sources(VulkanCppModule PUBLIC
-    FILE_SET cxx_modules TYPE CXX_MODULES
-    BASE_DIRS "${Vulkan_INCLUDE_DIR}"
-    FILES "${Vulkan_INCLUDE_DIR}/vulkan/vulkan.cppm")
-  target_sources(VulkanCppModule PRIVATE "${Vulkan_INCLUDE_DIR}/vulkan/vulkan.cppm")
-else()
-  add_library(VulkanCppModule INTERFACE)
-  add_library(Vulkan::cppm ALIAS VulkanCppModule)
-  target_link_libraries(VulkanCppModule INTERFACE Vulkan::Vulkan)
-  target_compile_definitions(VulkanCppModule
-    INTERFACE VULKAN_HPP_DISPATCH_LOADER_DYNAMIC=1 VULKAN_HPP_NO_STRUCT_CONSTRUCTORS=1)
+# Vulkan-Hpp configuration macros. With ENABLE_CPP20_MODULE=ON they are set on the module target,
+# which is compiled once with them.
+set(VULKAN_HPP_DEFINITIONS
+  VULKAN_HPP_DISPATCH_LOADER_DYNAMIC=1
+  VULKAN_HPP_NO_STRUCT_CONSTRUCTORS=1
+  VULKAN_HPP_HANDLE_ERROR_OUT_OF_DATE_AS_SUCCESS
+)
+
+if(ENABLE_CPP20_MODULE AND NOT VULKAN_HPP_MODULE_AVAILABLE)
+  # Requested, but not available: fail rather than silently use the headers
+  message(FATAL_ERROR "ENABLE_CPP20_MODULE is ON, but this toolchain cannot build `import std;`. "
+    "Configure with -DENABLE_CPP20_MODULE=OFF to use the headers instead.")
 endif()
+
+if(ENABLE_CPP20_MODULE AND VULKAN_HPP_MODULE_AVAILABLE)
+  if(Vulkan_VERSION VERSION_LESS 1.4.370)
+    message(FATAL_ERROR "ENABLE_CPP20_MODULE needs Vulkan SDK 1.4.370 or later. Found ${Vulkan_VERSION}.")
+  endif()
+
+  # The Vulkan-Hpp C++20 module, set up as in the Vulkan-Hpp documentation
+  add_library(Vulkan-HppModule OBJECT)
+  add_library(Vulkan::HppModule ALIAS Vulkan-HppModule)
+  target_sources(Vulkan-HppModule PUBLIC
+    FILE_SET CXX_MODULES
+    BASE_DIRS ${Vulkan_INCLUDE_DIR}
+    FILES ${Vulkan_INCLUDE_DIR}/vulkan/vulkan.cppm
+  )
+  target_compile_features(Vulkan-HppModule PUBLIC cxx_std_20)
+  set_target_properties(Vulkan-HppModule PROPERTIES CXX_SCAN_FOR_MODULES ON)
+  target_include_directories(Vulkan-HppModule PUBLIC ${Vulkan_INCLUDE_DIR})
+  # PUBLIC so that these are propagated to the code for each sample
+  target_compile_definitions(Vulkan-HppModule PUBLIC ${VULKAN_HPP_DEFINITIONS})
+endif()
+
+# Link Vulkan, and either the Vulkan-Hpp module or the Vulkan-Hpp configuration macros for the headers
+function(use_vulkan_hpp TARGET)
+  target_link_libraries(${TARGET} Vulkan::Vulkan)
+  if(ENABLE_CPP20_MODULE AND VULKAN_HPP_MODULE_AVAILABLE)
+    # Link the module, and make the sample's source `import vulkan;` instead of including the headers
+    target_link_libraries(${TARGET} Vulkan::HppModule)
+    set_target_properties(${TARGET} PROPERTIES CXX_SCAN_FOR_MODULES ON)
+    target_compile_definitions(${TARGET} PRIVATE USE_CPP20_MODULES=1)
+  else()
+    target_compile_definitions(${TARGET} PRIVATE ${VULKAN_HPP_DEFINITIONS})
+  endif()
+endfunction()
 
 find_program(SLANGC_EXECUTABLE slangc HINTS $ENV{VULKAN_SDK}/bin REQUIRED)
 
@@ -58,17 +85,14 @@ function(add_compute_chapter CHAPTER_NAME)
   add_executable(${CHAPTER_NAME} ${CHAPTER_NAME}.cpp)
   set_target_properties(${CHAPTER_NAME} PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/${CHAPTER_NAME}
-    CXX_STANDARD 20)
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON)
 
-  target_link_libraries(${CHAPTER_NAME} Vulkan::cppm glm::glm)
+  use_vulkan_hpp(${CHAPTER_NAME})
+  target_link_libraries(${CHAPTER_NAME} glm::glm)
   target_include_directories(${CHAPTER_NAME} PRIVATE
     ${STB_INCLUDEDIR}
     ${CMAKE_CURRENT_SOURCE_DIR})
-
-  if(ENABLE_CPP20_MODULE)
-    target_compile_definitions(${CHAPTER_NAME} PRIVATE USE_CPP20_MODULES=1)
-  endif()
-  target_compile_definitions(${CHAPTER_NAME} PRIVATE VULKAN_HPP_HANDLE_ERROR_OUT_OF_DATE_AS_SUCCESS)
 
   if(ARG_WINDOWED)
     target_link_libraries(${CHAPTER_NAME} glfw)
@@ -193,15 +217,12 @@ find_library(OpenCL_LIBRARY NAMES OpenCL)
 add_executable(05_opencl_on_vulkan 05_opencl_on_vulkan.cpp)
 set_target_properties(05_opencl_on_vulkan PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/05_opencl_on_vulkan
-  CXX_STANDARD 20)
+  CXX_STANDARD 20
+  CXX_STANDARD_REQUIRED ON)
+use_vulkan_hpp(05_opencl_on_vulkan)
 # Windowed app: it owns a Vulkan swapchain and presents, so it needs GLFW.
-target_link_libraries(05_opencl_on_vulkan Vulkan::cppm glfw)
+target_link_libraries(05_opencl_on_vulkan glfw)
 target_include_directories(05_opencl_on_vulkan PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_definitions(05_opencl_on_vulkan PRIVATE
-  VULKAN_HPP_HANDLE_ERROR_OUT_OF_DATE_AS_SUCCESS)
-if(ENABLE_CPP20_MODULE)
-  target_compile_definitions(05_opencl_on_vulkan PRIVATE USE_CPP20_MODULES=1)
-endif()
 
 set(CH5_OUT ${CMAKE_BINARY_DIR}/05_opencl_on_vulkan)
 

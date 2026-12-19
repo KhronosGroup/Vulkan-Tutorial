@@ -12,14 +12,9 @@
 #include <stdexcept>
 #include <vector>
 
-#if defined(__INTELLISENSE__) || !defined(USE_CPP20_MODULES)
-#	include <vulkan/vulkan_raii.hpp>
-#else
-import vulkan_hpp;
-#endif
 #if defined(__ANDROID__)
-#	include <vulkan/vulkan_android.h>
 #	include <vulkan/vulkan_core.h>
+#	include <vulkan/vulkan_android.h>
 #endif
 #include <vulkan/vulkan_profiles.hpp>
 
@@ -84,6 +79,12 @@ typedef void AssetManagerType;
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtx/hash.hpp>
+
+#if defined(__INTELLISENSE__) || !defined(USE_CPP20_MODULES)
+#	include <vulkan/vulkan_raii.hpp>
+#else
+import vulkan;
+#endif
 
 constexpr uint32_t WIDTH  = 800;
 constexpr uint32_t HEIGHT = 600;

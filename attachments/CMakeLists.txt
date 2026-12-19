@@ -4,13 +4,16 @@ project (VulkanTutorial)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/CMake")
 
-# Add option to enable/disable C++ 20 module
-option(ENABLE_CPP20_MODULE "Enable C++ 20 module support for Vulkan" OFF)
+include(CMakeDependentOption)
 
-# Enable C++ module dependency scanning only if C++ 20 module is enabled
-if(ENABLE_CPP20_MODULE)
-  set(CMAKE_CXX_SCAN_FOR_MODULES ON)
-endif()
+# As in Vulkan-Headers, the Vulkan-Hpp C++20 module is available when CMake can build `import std;` for this
+# generator, compiler and standard library, in which case it sets CMAKE_CXX_STDLIB_MODULES_JSON.
+# See https://cmake.org/cmake/help/latest/manual/cmake-cxxmodules.7.html
+cmake_dependent_option(VULKAN_HPP_MODULE_AVAILABLE "Allow the Vulkan-Hpp C++20 module" ON
+  [[ CMAKE_CXX_STDLIB_MODULES_JSON ]] OFF)
+
+# Choose how the chapters use Vulkan-Hpp: OFF includes the headers, ON imports the C++20 module (`import vulkan;`)
+option(ENABLE_CPP20_MODULE "Import the Vulkan-Hpp C++20 module instead of including the headers" OFF)
 
 find_package (glfw3 REQUIRED)
 find_package (glm REQUIRED)
@@ -19,60 +22,38 @@ find_package (tinyobjloader REQUIRED)
 find_package (tinygltf REQUIRED)
 find_package (KTX REQUIRED)
 
-# set up Vulkan C++ module only if enabled
-if(ENABLE_CPP20_MODULE)
-  add_library(VulkanCppModule)
-  add_library(Vulkan::cppm ALIAS VulkanCppModule)
+# Vulkan-Hpp configuration macros. With ENABLE_CPP20_MODULE=ON they are set on the module target,
+# which is compiled once with them.
+set(VULKAN_HPP_DEFINITIONS
+  VULKAN_HPP_DISPATCH_LOADER_DYNAMIC=1
+  VULKAN_HPP_NO_STRUCT_CONSTRUCTORS=1
+  VULKAN_HPP_HANDLE_ERROR_OUT_OF_DATE_AS_SUCCESS
+)
 
-  target_compile_definitions(VulkanCppModule
-          PUBLIC VULKAN_HPP_DISPATCH_LOADER_DYNAMIC=1 VULKAN_HPP_NO_STRUCT_CONSTRUCTORS=1
-  )
-  target_include_directories(VulkanCppModule
-          PUBLIC
-          "${Vulkan_INCLUDE_DIR}"
-  )
-  target_link_libraries(VulkanCppModule
-          PUBLIC
-          Vulkan::Vulkan
-  )
+if(ENABLE_CPP20_MODULE AND NOT VULKAN_HPP_MODULE_AVAILABLE)
+  # Requested, but not available: fail rather than silently use the headers
+  message(FATAL_ERROR "ENABLE_CPP20_MODULE is ON, but this toolchain cannot build `import std;`. "
+    "Configure with -DENABLE_CPP20_MODULE=OFF to use the headers instead.")
+endif()
 
-  set_target_properties(VulkanCppModule PROPERTIES CXX_STANDARD 20)
-
-  # Add MSVC-specific compiler options for proper C++ module support
-  if(MSVC)
-    target_compile_options(VulkanCppModule PRIVATE
-      /std:c++latest      # Use latest C++ standard for better module support
-      /permissive-        # Standards conformance mode
-      /Zc:__cplusplus     # Enable correct __cplusplus macro
-      /EHsc               # Enable C++ exception handling
-      /Zc:preprocessor    # Use conforming preprocessor
-      /translateInclude   # Automatically translate #include to import for standard library
-    )
+if(ENABLE_CPP20_MODULE AND VULKAN_HPP_MODULE_AVAILABLE)
+  if(Vulkan_VERSION VERSION_LESS 1.4.370)
+    message(FATAL_ERROR "ENABLE_CPP20_MODULE needs Vulkan SDK 1.4.370 or later. Found ${Vulkan_VERSION}.")
   endif()
 
-  target_sources(VulkanCppModule
-    PUBLIC
-    FILE_SET cxx_modules TYPE CXX_MODULES
-    BASE_DIRS
-    "${Vulkan_INCLUDE_DIR}"
-    FILES
-    "${Vulkan_INCLUDE_DIR}/vulkan/vulkan.cppm"
+  # The Vulkan-Hpp C++20 module, set up as in the Vulkan-Hpp documentation
+  add_library(Vulkan-HppModule OBJECT)
+  add_library(Vulkan::HppModule ALIAS Vulkan-HppModule)
+  target_sources(Vulkan-HppModule PUBLIC
+    FILE_SET CXX_MODULES
+    BASE_DIRS ${Vulkan_INCLUDE_DIR}
+    FILES ${Vulkan_INCLUDE_DIR}/vulkan/vulkan.cppm
   )
-
-
-  # Add the vulkan.cppm file directly as a source file
-  target_sources(VulkanCppModule
-          PRIVATE
-          "${Vulkan_INCLUDE_DIR}/vulkan/vulkan.cppm"
-  )
-else()
-  # Create a dummy interface library when C++ 20 module is disabled
-  add_library(VulkanCppModule INTERFACE)
-  add_library(Vulkan::cppm ALIAS VulkanCppModule)
-  target_link_libraries(VulkanCppModule INTERFACE Vulkan::Vulkan)
-  target_compile_definitions(VulkanCppModule
-          INTERFACE VULKAN_HPP_DISPATCH_LOADER_DYNAMIC=1 VULKAN_HPP_NO_STRUCT_CONSTRUCTORS=1
-  )
+  target_compile_features(Vulkan-HppModule PUBLIC cxx_std_20)
+  set_target_properties(Vulkan-HppModule PROPERTIES CXX_SCAN_FOR_MODULES ON)
+  target_include_directories(Vulkan-HppModule PUBLIC ${Vulkan_INCLUDE_DIR})
+  # PUBLIC so that these are propagated to the code for each chapter
+  target_compile_definitions(Vulkan-HppModule PUBLIC ${VULKAN_HPP_DEFINITIONS})
 endif()
 
 find_package(stb REQUIRED)
@@ -140,17 +121,18 @@ function (add_chapter CHAPTER_NAME)
   add_executable (${CHAPTER_NAME} ${CHAPTER_NAME}.cpp)
   set_target_properties (${CHAPTER_NAME} PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/${CHAPTER_NAME})
-  set_target_properties (${CHAPTER_NAME} PROPERTIES CXX_STANDARD 20)
-  target_link_libraries (${CHAPTER_NAME} Vulkan::cppm glfw)
+  set_target_properties (${CHAPTER_NAME} PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+  target_link_libraries (${CHAPTER_NAME} Vulkan::Vulkan glfw)
   target_include_directories (${CHAPTER_NAME} PRIVATE ${STB_INCLUDEDIR})
 
-  # Add compile definition if C++ 20 module is enabled
-  if(ENABLE_CPP20_MODULE)
-    target_compile_definitions(${CHAPTER_NAME} PRIVATE USE_CPP20_MODULES=1)
+  if(ENABLE_CPP20_MODULE AND VULKAN_HPP_MODULE_AVAILABLE)
+    # Link the module, and make the chapter's source `import vulkan;` instead of including the headers
+    target_link_libraries (${CHAPTER_NAME} Vulkan::HppModule)
+    set_target_properties (${CHAPTER_NAME} PROPERTIES CXX_SCAN_FOR_MODULES ON)
+    target_compile_definitions (${CHAPTER_NAME} PRIVATE USE_CPP20_MODULES=1)
+  else()
+    target_compile_definitions (${CHAPTER_NAME} PRIVATE ${VULKAN_HPP_DEFINITIONS})
   endif()
-
-  # Define VULKAN_HPP_HANDLE_ERROR_OUT_OF_DATE_AS_SUCCESS to treat VK_ERROR_OUT_OF_DATE_KHR as a success code
-  target_compile_definitions(${CHAPTER_NAME} PRIVATE "VULKAN_HPP_HANDLE_ERROR_OUT_OF_DATE_AS_SUCCESS" )
 
   if(WIN32)
     if(${CMAKE_GENERATOR} MATCHES "Visual Studio.*")

@@ -239,15 +239,18 @@ jobs:
             ${{ runner.os }}-vcpkg-${{ hashFiles('scripts/install_dependencies_windows.bat') }}-
             ${{ runner.os }}-vcpkg-
 
+      - name: Get the latest Vulkan SDK version (Windows)
+        if: runner.os == 'Windows'
+        id: vulkan-sdk-version
+        run: echo "version=$(Invoke-RestMethod https://vulkan.lunarg.com/sdk/latest/windows.txt)" >> $env:GITHUB_OUTPUT
+
+      # Keyed on the SDK version only, so that a new SDK release replaces the cached one
       - name: Cache Vulkan SDK (Windows)
         if: runner.os == 'Windows'
         uses: actions/cache@v3
         with:
           path: C:\VulkanSDK
-          key: ${{ runner.os }}-vulkan-sdk-${{ hashFiles('**/CMakeLists.txt', '**/*.cpp', '**/*.h') }}
-          restore-keys: |
-            ${{ runner.os }}-vulkan-sdk-${{ hashFiles('**/CMakeLists.txt') }}-
-            ${{ runner.os }}-vulkan-sdk-
+          key: ${{ runner.os }}-vulkan-sdk-${{ steps.vulkan-sdk-version.outputs.version }}
 
       - name: Cache apt packages (Ubuntu)
         if: runner.os == 'Linux'

@@ -46,21 +46,23 @@ jobs:
               ./attachments/compute/install_dependencies_linux.sh --skip-clspv-clvk
             test-cmd: |
               for sample in \
-                02_compute_architecture/02_compute_architecture \
-                03_memory_models/03_memory_models \
-                04_subgroup_operations/04_subgroup_operations \
-                05_opencl_on_vulkan/05_opencl_on_vulkan \
-                06_advanced_data_structures/06_advanced_data_structures \
-                07_gpu_driven_pipelines/07_gpu_driven_pipelines \
-                08_async_compute/08_async_compute \
-                09_specialized_math/09_specialized_math \
-                10_performance_optimization/10_performance_optimization; do
-                if [ -f "$sample" ]; then
-                  echo "$sample built successfully"
-                else
-                  echo "$sample build failed"
-                  exit 1
-                fi
+                02_compute_architecture \
+                03_memory_models \
+                04_subgroup_operations \
+                05_opencl_on_vulkan \
+                06_advanced_data_structures \
+                07_gpu_driven_pipelines \
+                08_async_compute \
+                09_specialized_math \
+                10_performance_optimization; do
+                for target in "$sample" "${sample}_cpp20_modules"; do
+                  if [ -f "$target/$target" ]; then
+                    echo "$target built successfully"
+                  else
+                    echo "$target build failed"
+                    exit 1
+                  fi
+                done
               done
 
           - os: windows-latest
@@ -130,11 +132,13 @@ jobs:
                 "10_performance_optimization"
               )
               foreach ($s in $samples) {
-                if (Test-Path "$s/Release/$s.exe") {
-                  echo "$s built successfully"
-                } else {
-                  echo "$s build failed"
-                  exit 1
+                foreach ($target in $s, "${s}_cpp20_modules") {
+                  if (Test-Path "$target/Release/$target.exe") {
+                    echo "$target built successfully"
+                  } else {
+                    echo "$target build failed"
+                    exit 1
+                  }
                 }
               }
 
@@ -158,15 +162,18 @@ jobs:
             ${{ runner.os }}-vcpkg-compute-
             ${{ runner.os }}-vcpkg-
 
+      - name: Get the latest Vulkan SDK version (Windows)
+        if: runner.os == 'Windows'
+        id: vulkan-sdk-version
+        run: echo "version=$(Invoke-RestMethod https://vulkan.lunarg.com/sdk/latest/windows.txt)" >> $env:GITHUB_OUTPUT
+
+      # The cache is keyed on the SDK version only, so that it is refreshed when a new SDK is released
       - name: Cache Vulkan SDK (Windows)
         if: runner.os == 'Windows'
         uses: actions/cache@v3
         with:
           path: C:\VulkanSDK
-          key: ${{ runner.os }}-vulkan-sdk-compute-${{ hashFiles('attachments/compute/CMakeLists.txt', 'attachments/compute/**/*.cpp') }}
-          restore-keys: |
-            ${{ runner.os }}-vulkan-sdk-compute-
-            ${{ runner.os }}-vulkan-sdk-
+          key: ${{ runner.os }}-vulkan-sdk-${{ steps.vulkan-sdk-version.outputs.version }}
 
       - name: Cache apt packages (Ubuntu)
         if: runner.os == 'Linux'
@@ -178,6 +185,7 @@ jobs:
             ${{ runner.os }}-apt-compute-
             ${{ runner.os }}-apt-
 
+      # ccache and sccache are disabled for the `_cpp20_modules` targets in CMakeLists.txt
       - name: Cache ccache files
         uses: actions/cache@v3
         with:
@@ -199,6 +207,7 @@ jobs:
             ${{ runner.os }}-vulkan-sdk-compute-
             ${{ runner.os }}-vulkan-sdk-
 
+      # ccache is used only as a CMake compiler launcher, so that it can be disabled for each target
       - name: Install ccache (Ubuntu)
         if: runner.os == 'Linux'
         run: |
@@ -207,7 +216,6 @@ jobs:
           ccache --max-size=2G
           ccache -z
           echo "CCACHE_DIR=$HOME/.ccache" >> $GITHUB_ENV
-          echo "PATH=/usr/lib/ccache:$PATH" >> $GITHUB_ENV
 
       - name: Cache sccache binary (Windows)
         if: runner.os == 'Windows'
@@ -243,6 +251,24 @@ jobs:
 
       - name: Install dependencies
         run: ${{ matrix.deps-install }}
+
+      # CMake 4.5.0 and Ninja are required for `import std;` support
+      - name: Setup CMake
+        uses: lukka/get-cmake@latest
+        with:
+          cmakeVersion: latest
+
+      - name: Setup Clang (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-tools-22
+
+      - name: Setup MSVC (Windows)
+        if: runner.os == 'Windows'
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: x64
 
       - name: Install Vulkan SDK
         run: ${{ matrix.vulkan-install }}
@@ -286,10 +312,11 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: ${{ github.workspace }}/attachments/compute
         run: |
-          export CC="clang"
-          export CXX="clang++"
           rm -rf build
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DENABLE_CPP20_MODULE=ON \
+            -DCMAKE_C_COMPILER=clang-22 \
+            -DCMAKE_CXX_COMPILER=clang++-22 \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
@@ -298,7 +325,9 @@ jobs:
         working-directory: ${{ github.workspace }}/attachments/compute
         run: |
           if (Test-Path "build") { Remove-Item -Recurse -Force "build" }
-          cmake -B build -DCMAKE_BUILD_TYPE=Release `
+          # Executables are built into `Release/` when the generator is set to Ninja Multi-Config
+          cmake -B build -G "Ninja Multi-Config" `
+            -DENABLE_CPP20_MODULE=ON `
             -DVulkan_INCLUDE_DIR="$env:Vulkan_INCLUDE_DIR" `
             -DVulkan_LIBRARY="$env:Vulkan_LIBRARY" `
             -DCMAKE_PREFIX_PATH="$env:VULKAN_SDK" `

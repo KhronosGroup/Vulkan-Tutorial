@@ -11,13 +11,6 @@
 #include <optional>
 #include <stdexcept>
 #include <vector>
-#include <vulkan/vulkan_format_traits.hpp>
-
-#if defined(__INTELLISENSE__) || !defined(USE_CPP20_MODULES)
-#	include <vulkan/vulkan_raii.hpp>
-#else
-import vulkan_hpp;
-#endif
 
 #define GLFW_INCLUDE_VULKAN        // REQUIRED only for GLFW CreateWindowSurface.
 #include <GLFW/glfw3.h>
@@ -36,6 +29,13 @@ import vulkan_hpp;
 
 #define TINYOBJLOADER_IMPLEMENTATION
 #include <tiny_obj_loader.h>
+
+#if defined(__INTELLISENSE__) || !defined(USE_CPP20_MODULES)
+#	include <vulkan/vulkan_format_traits.hpp>
+#	include <vulkan/vulkan_raii.hpp>
+#else
+import vulkan;        // the module also exports the format traits
+#endif
 
 constexpr uint32_t WIDTH                = 800;
 constexpr uint32_t HEIGHT               = 600;

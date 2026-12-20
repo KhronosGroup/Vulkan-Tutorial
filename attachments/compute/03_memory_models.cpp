@@ -35,17 +35,17 @@
 #include <stdexcept>
 #include <vector>
 
-#if defined(__INTELLISENSE__) || !defined(USE_CPP20_MODULES)
-#    include <vulkan/vulkan_raii.hpp>
-#else
-import vulkan_hpp;
-#endif
-
 #ifdef ANDROID_BUILD
 #  include "glfw_android_shim.h"
 #else
 #  define GLFW_INCLUDE_VULKAN
 #  include <GLFW/glfw3.h>
+#endif
+
+#if defined(__INTELLISENSE__) || !defined(USE_CPP20_MODULES)
+#    include <vulkan/vulkan_raii.hpp>
+#else
+import vulkan;
 #endif
 
 // ---------------------------------------------------------------------------

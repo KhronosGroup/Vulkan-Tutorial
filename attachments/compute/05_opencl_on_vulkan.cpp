@@ -47,12 +47,6 @@
 #include <string>
 #include <vector>
 
-#if defined(__INTELLISENSE__) || !defined(USE_CPP20_MODULES)
-#  include <vulkan/vulkan_raii.hpp>
-#else
-import vulkan_hpp;
-#endif
-
 #ifdef ANDROID_BUILD
 #  include "glfw_android_shim.h"
 #else
@@ -63,6 +57,12 @@ import vulkan_hpp;
 #ifdef HAVE_OPENCL
 #  define CL_TARGET_OPENCL_VERSION 300
 #  include <CL/cl.h>
+#endif
+
+#if defined(__INTELLISENSE__) || !defined(USE_CPP20_MODULES)
+#  include <vulkan/vulkan_raii.hpp>
+#else
+import vulkan;
 #endif
 
 // ---------------------------------------------------------------------------

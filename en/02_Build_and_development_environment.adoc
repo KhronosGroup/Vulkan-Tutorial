@@ -186,63 +186,153 @@ This will allow other projects that distribute via Find*.cmake to be placed
 in that same folder. See the accompanying link:/attachments/CMakeLists.txt[CMakeLists.txt]
 for an example of a working project.
 
-The Vulkan C{pp} headers also offer a C{pp} module. A large advantage of C{pp} modules is they give all the benefits of C{pp} without the overhead of long compile times. To use them, the .cppm file must be compiled for your target device.
+=== Vulkan-Hpp headers or C{pp}20 module
 
-[NOTE]
-====
-Module support in the Vulkan C{pp} headers is still experimental and might not work with all compilers. Unless you want to experiment, it's recommended to **not** use them.
-====
+You can use Vulkan-Hpp through its headers or as a C{pp}20 module. The
+tutorial's code works with both, so choose whichever suits your toolchain.
 
-To enable the Vulkan C{pp}20 module in the attachments template, configure CMake with:
-
-[,bash]
-----
-cmake -DENABLE_CPP20_MODULE=ON ..
-----
-
-When enabled, the CMakeLists.txt contains all the instructions needed for building the
-module automatically. The relevant snippet looks like this:
-
-[,cmake]
-----
-find_package (Vulkan REQUIRED)
-
-# set up Vulkan C++ module (enabled when ENABLE_CPP20_MODULE=ON)
-add_library(VulkanCppModule)
-add_library(Vulkan::cppm ALIAS VulkanCppModule)
-
-target_compile_definitions(VulkanCppModule PUBLIC
-        VULKAN_HPP_DISPATCH_LOADER_DYNAMIC=1
-        VULKAN_HPP_NO_STRUCT_CONSTRUCTORS=1
-)
-
-target_include_directories(VulkanCppModule PRIVATE "${Vulkan_INCLUDE_DIR}")
-
-target_link_libraries(VulkanCppModule PUBLIC Vulkan::Vulkan)
-
-set_target_properties(VulkanCppModule PROPERTIES CXX_STANDARD 20)
-
-target_sources(VulkanCppModule
-        PUBLIC
-        FILE_SET cxx_modules TYPE CXX_MODULES
-        BASE_DIRS "${Vulkan_INCLUDE_DIR}"
-        FILES "${Vulkan_INCLUDE_DIR}/vulkan/vulkan.cppm"
-)
-----
-
-The VulkanCppModule target only needs to be defined once, then add it to the
-dependencies of your consuming project, and it will be built automatically. You
-won't need to also add Vulkan::Vulkan to your project.
-
-[,cmake]
-----
-target_link_libraries (${PROJECT_NAME} Vulkan::cppm)
-----
-
+[tabs]
+======
+Headers::
++
+--
 If you choose to keep modules disabled (the default), you can continue to use the
 traditional header-based includes (e.g., `#include <vulkan/vulkan_raii.hpp>`). The
 sample code in the attachments is written to compile either way and will import the
 module only when `ENABLE_CPP20_MODULE=ON` (which defines `USE_CPP20_MODULES`).
+--
+
+C{pp} modules::
++
+--
+Your code imports Vulkan-Hpp instead of including it:
+
+[,c++]
+----
+import vulkan;
+----
+
+Vulkan-Hpp is compiled once into the module, instead of being parsed again by
+every source file that includes its headers, so builds can be considerably
+faster.
+
+[discrete]
+==== Requirements
+
+The module imports the C{pp} standard library with `import std;`, which needs
+a recent toolchain:
+
+* CMake 4.5.0 or later
+* The `Ninja` or `Ninja Multi-Config` generator, with Ninja 1.11 or later.
+The Visual Studio generators don't support `import std;`.
+* One of these compilers and standard libraries:footnote:[https://cmake.org/cmake/help/latest/manual/cmake-cxxmodules.7.html#import-std-support[CMake: `import std` support]]
+** MSVC toolset 14.36 or later (Visual Studio 2022 17.6 or later)
+** Clang 18.1.2 or later, with `libc{pp}` or `libstdc{pp}`
+** GCC 15 or later, or GCC 16 or later on macOS
+* Vulkan SDK 1.4.370 or later
+
+NOTE: Ubuntu releases before 26.04 ship a broken `libstdc{pp}.modules.json`
+(https://bugs.launchpad.net/ubuntu/+source/gcc-15/+bug/2141579[Ubuntu bug 2141579]),
+so `import std;` doesn't work there with `libstdc{pp}`. Use `libc{pp}`, or
+Ubuntu 26.04 or later.
+
+[discrete]
+==== Configuring the project
+
+[,bash]
+----
+cmake -G Ninja -DENABLE_CPP20_MODULE=ON ..
+----
+
+This adds a `<chapter>_cpp20_modules` target for each chapter, such as
+`15_hello_triangle_cpp20_modules`, next to the targets that use the headers.
+
+If your setup doesn't meet the requirements, the configure step fails with an
+error; this usually means something in your toolchain is incorrect.
+
+[discrete]
+==== CMake Vulkan module target
+
+The CMakeLists in the attachments creates a `Vulkan::HppModule` target, which
+compiles `vulkan.cppm` from the Vulkan SDK into the `vulkan`
+module:footnote:[https://github.com/KhronosGroup/Vulkan-Hpp/blob/main/docs/Usage.md#cmake-usage[Vulkan-Hpp: CMake usage]]
+
+[,cmake]
+----
+find_package(Vulkan 1.4.370 REQUIRED)
+
+add_library(Vulkan-HppModule OBJECT)
+add_library(Vulkan::HppModule ALIAS Vulkan-HppModule)
+target_sources(Vulkan-HppModule PUBLIC
+  FILE_SET CXX_MODULES
+  BASE_DIRS ${Vulkan_INCLUDE_DIR}
+  FILES ${Vulkan_INCLUDE_DIR}/vulkan/vulkan.cppm
+)
+target_compile_features(Vulkan-HppModule PUBLIC cxx_std_20)
+set_target_properties(Vulkan-HppModule PROPERTIES CXX_SCAN_FOR_MODULES ON)
+target_include_directories(Vulkan-HppModule PUBLIC ${Vulkan_INCLUDE_DIR})
+target_compile_definitions(Vulkan-HppModule PUBLIC
+  VULKAN_HPP_DISPATCH_LOADER_DYNAMIC=1
+  VULKAN_HPP_NO_STRUCT_CONSTRUCTORS=1
+  VULKAN_HPP_HANDLE_ERROR_OUT_OF_DATE_AS_SUCCESS
+)
+----
+
+Link it to your executable, and turn on module scanning for the executable:
+
+[,cmake]
+----
+target_link_libraries(${PROJECT_NAME} PRIVATE Vulkan::HppModule)
+set_target_properties(${PROJECT_NAME} PROPERTIES CXX_SCAN_FOR_MODULES ON)
+----
+
+The CMakeLists in the attachments also defines `USE_CPP20_MODULES` for the
+`_cpp20_modules` targets, which means the `vulkan` C{pp} module is imported
+instead of using headers. A base example is in
+xref:03_Drawing_a_triangle/00_Setup/00_Base_code.adoc[Base code].
+
+[discrete]
+==== Configuration macros
+
+The listing above defines these Vulkan-Hpp configuration macros:
+
+`VULKAN_HPP_DISPATCH_LOADER_DYNAMIC=1`::
+Makes the dynamic dispatcher the default, so Vulkan-Hpp loads Vulkan's
+functions at runtime. The next section explains what this means for your code.
+
+`VULKAN_HPP_NO_STRUCT_CONSTRUCTORS=1`::
+Removes the constructors from Vulkan-Hpp's structures, so that you can create
+them with C{pp}20 designated initializers.
+xref:03_Drawing_a_triangle/00_Setup/00_Base_code.adoc#_vulkan_hpp_and_designated_initializers[Base code]
+explains why the tutorial uses them.
+
+`VULKAN_HPP_HANDLE_ERROR_OUT_OF_DATE_AS_SUCCESS`::
+Handles `VK_ERROR_OUT_OF_DATE_KHR` like a success code, so functions such as
+`acquireNextImage` return `vk::Result::eErrorOutOfDateKHR` instead of throwing
+an exception.
+xref:03_Drawing_a_triangle/04_Swap_chain_recreation.adoc[Swap chain recreation]
+relies on this.
+
+The module is compiled once, with the settings of its own target. Define these
+macros, and any other Vulkan-Hpp configuration macros, on that target and make
+them `PUBLIC`, so that the module and your code both see them. If you define
+one on your executable instead, your code and the module disagree about how
+Vulkan-Hpp is configured.
+[discrete]
+==== The dynamic dispatcher
+
+The tutorial uses Vulkan-Hpp's dynamic dispatcher, which loads Vulkan's
+functions at runtime. The `vk::raii` classes load the functions they need
+themselves. The module already contains the dispatcher's storage. If you also
+call functions on plain `vk::` handles:
+
+. Write `#include <vulkan/vulkan_hpp_macros.hpp>` before `import vulkan;`, for
+the `VULKAN_HPP_DEFAULT_DISPATCHER` macro.
+. Call `VULKAN_HPP_DEFAULT_DISPATCHER.init()` before creating anything.
+. Call it again with your `vk::Instance`, and then with your `vk::Device`,
+once you've created them.
+--
+======
 
 === Window Management
 

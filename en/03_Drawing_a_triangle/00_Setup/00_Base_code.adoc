@@ -4,7 +4,7 @@
 
 == Vulkan-hpp and designated initializers
 
-NOTE: We are going to use designated initializers introduced with C++ 20.
+We are going to use designated initializers introduced with C{pp}20.
 By default, Vulkan-hpp uses a different way of initializing and we need to explicitly enable this by using the `VULKAN_HPP_NO_STRUCT_CONSTRUCTORS` define.
 
 This provides a better meaning towards what each option relates to in the structures that we're depending upon.
@@ -19,6 +19,10 @@ If you use a different build setup or want to write code from scratch, you need 
 #include <vulkan/vulkan_raii.hpp>
 ----
 
+If you use the C{pp}20 module instead, define it on the target that compiles
+the module, as explained in the
+xref:../../02_Build_and_development_environment.adoc#_vulkan_hpp_headers_or_c20_module[build setup].
+
 == General structure
 
 In the previous chapter, you've created a Vulkan project with all the proper configurations and tested it with the sample code.
@@ -26,31 +30,39 @@ In this chapter, we're starting from scratch with the following code:
 
 [,c++]
 ----
-#if defined(__INTELLISENSE__) || !defined(USE_CPP20_MODULES)
-#include <vulkan/vulkan_raii.hpp>
-#else
-import vulkan_hpp;
-#endif
 #include <GLFW/glfw3.h>
 
 #include <iostream>
 #include <stdexcept>
 #include <cstdlib>
 
+#if defined(__INTELLISENSE__) || !defined(USE_CPP20_MODULES)
+#include <vulkan/vulkan_raii.hpp>
+#else
+import vulkan;
+#endif
+
 class HelloTriangleApplication {
 ----
 
-The `#if defined(\\__INTELLISENSE__) || !defined(USE_CPP20_MODULES)` block picks
-between two ways of pulling in the Vulkan-Hpp API, both of which provide the
-same functions, structures, and enumerations. By default we include the
-traditional `<vulkan/vulkan_raii.hpp>` header. If you enable C{pp}20 modules
-(`-DENABLE_CPP20_MODULE=ON`), the `USE_CPP20_MODULES` define set by CMake
-makes the code `import vulkan_hpp;` instead. Either way, Visual Studio and VS
-Code's IntelliSense engine doesn't yet understand `import` for modules and
-will flag it as an error even though the code compiles fine, so we fall back
-to the header whenever `\\__INTELLISENSE__` is defined (which IntelliSense
-itself defines while analyzing the code) or when modules are turned off
-entirely.
+The `#if defined(\\__INTELLISENSE__) || !defined(USE_CPP20_MODULES)` block
+chooses between the two ways of using Vulkan-Hpp described in the
+xref:../../02_Build_and_development_environment.adoc#_vulkan_hpp_headers_or_c20_module[build setup].
+Both provide the same functions, structures and enumerations. By default, the
+code includes the `<vulkan/vulkan_raii.hpp>` header. For the `_cpp20_modules`
+targets that `-DENABLE_CPP20_MODULE=ON` adds, CMake defines
+`USE_CPP20_MODULES`, and the code writes `import vulkan;` instead.
+
+WARNING: Put `import vulkan;` after all of your `#include` lines. The `vulkan`
+module imports the C{pp} standard library. This means including any standard
+library header causes multiple-definition errors and usually fails to
+compile.
+
+The IntelliSense engines in Visual Studio and VS Code don't fully support
+modules yet, and may flag `import vulkan;` as an error even though the code
+compiles. IntelliSense defines `\\__INTELLISENSE__` while it analyses your
+code, so in that case the block always uses the header, and IntelliSense sees
+the same API.
 
 [,c++]
 ----

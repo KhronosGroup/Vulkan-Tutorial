@@ -53,7 +53,10 @@
 #if defined(__INTELLISENSE__) || !defined(USE_CPP20_MODULES)
 #  include <vulkan/vulkan_raii.hpp>
 #else
-import vulkan_hpp;
+// Modules don't export macros, so include the C header for VK_MAKE_VERSION and the like.
+// Without GLFW, nothing else here includes it.
+#  include <vulkan/vulkan.h>
+import vulkan;
 #endif
 
 #define LOG_I(...) (void)(printf(__VA_ARGS__), putchar('\n'))

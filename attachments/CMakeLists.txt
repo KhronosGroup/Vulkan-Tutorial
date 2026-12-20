@@ -12,8 +12,9 @@ include(CMakeDependentOption)
 cmake_dependent_option(VULKAN_HPP_MODULE_AVAILABLE "Allow the Vulkan-Hpp C++20 module" ON
   [[ CMAKE_CXX_STDLIB_MODULES_JSON ]] OFF)
 
-# Choose how the chapters use Vulkan-Hpp: OFF includes the headers, ON imports the C++20 module (`import vulkan;`)
-option(ENABLE_CPP20_MODULE "Import the Vulkan-Hpp C++20 module instead of including the headers" OFF)
+# When `ON`, another target corresponding to each chapter is created, with a suffix `_cpp20_modules`,
+# which uses the Vulkan-Hpp C++20 module.
+option(ENABLE_CPP20_MODULE "Create a _cpp20_modules target for each chapter, using the Vulkan-Hpp C++20 module" OFF)
 
 find_package (glfw3 REQUIRED)
 find_package (glm REQUIRED)
@@ -22,8 +23,7 @@ find_package (tinyobjloader REQUIRED)
 find_package (tinygltf REQUIRED)
 find_package (KTX REQUIRED)
 
-# Vulkan-Hpp configuration macros. With ENABLE_CPP20_MODULE=ON they are set on the module target,
-# which is compiled once with them.
+# Vulkan-Hpp configuration macros. For the `_cpp20_modules` targets, these are set on Vulkan-HppModule.
 set(VULKAN_HPP_DEFINITIONS
   VULKAN_HPP_DISPATCH_LOADER_DYNAMIC=1
   VULKAN_HPP_NO_STRUCT_CONSTRUCTORS=1
@@ -33,7 +33,7 @@ set(VULKAN_HPP_DEFINITIONS
 if(ENABLE_CPP20_MODULE AND NOT VULKAN_HPP_MODULE_AVAILABLE)
   # Requested, but not available: fail rather than silently use the headers
   message(FATAL_ERROR "ENABLE_CPP20_MODULE is ON, but this toolchain cannot build `import std;`. "
-    "Configure with -DENABLE_CPP20_MODULE=OFF to use the headers instead.")
+    "Configure with -DENABLE_CPP20_MODULE=OFF to build with the headers only.")
 endif()
 
 if(ENABLE_CPP20_MODULE AND VULKAN_HPP_MODULE_AVAILABLE)
@@ -50,7 +50,7 @@ if(ENABLE_CPP20_MODULE AND VULKAN_HPP_MODULE_AVAILABLE)
     FILES ${Vulkan_INCLUDE_DIR}/vulkan/vulkan.cppm
   )
   target_compile_features(Vulkan-HppModule PUBLIC cxx_std_20)
-  set_target_properties(Vulkan-HppModule PROPERTIES CXX_SCAN_FOR_MODULES ON)
+  set_target_properties(Vulkan-HppModule PROPERTIES CXX_SCAN_FOR_MODULES ON CXX_COMPILER_LAUNCHER "")
   target_include_directories(Vulkan-HppModule PUBLIC ${Vulkan_INCLUDE_DIR})
   # PUBLIC so that these are propagated to the code for each chapter
   target_compile_definitions(Vulkan-HppModule PUBLIC ${VULKAN_HPP_DEFINITIONS})
@@ -118,72 +118,85 @@ endfunction()
 
 function (add_chapter CHAPTER_NAME)
   cmake_parse_arguments (CHAPTER "" "SHADER" "LIBS;TEXTURES;MODELS" ${ARGN})
-  add_executable (${CHAPTER_NAME} ${CHAPTER_NAME}.cpp)
-  set_target_properties (${CHAPTER_NAME} PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/${CHAPTER_NAME})
-  set_target_properties (${CHAPTER_NAME} PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
-  target_link_libraries (${CHAPTER_NAME} Vulkan::Vulkan glfw)
-  target_include_directories (${CHAPTER_NAME} PRIVATE ${STB_INCLUDEDIR})
-
-  if(ENABLE_CPP20_MODULE AND VULKAN_HPP_MODULE_AVAILABLE)
-    # Link the module, and make the chapter's source `import vulkan;` instead of including the headers
-    target_link_libraries (${CHAPTER_NAME} Vulkan::HppModule)
-    set_target_properties (${CHAPTER_NAME} PROPERTIES CXX_SCAN_FOR_MODULES ON)
-    target_compile_definitions (${CHAPTER_NAME} PRIVATE USE_CPP20_MODULES=1)
-  else()
-    target_compile_definitions (${CHAPTER_NAME} PRIVATE ${VULKAN_HPP_DEFINITIONS})
-  endif()
-
-  if(WIN32)
-    if(${CMAKE_GENERATOR} MATCHES "Visual Studio.*")
-      set_target_properties(${CHAPTER_NAME} PROPERTIES VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:${CHAPTER_NAME}>")
-    endif()
-  endif()
-
-  if (DEFINED CHAPTER_SHADER)
-    set (CHAPTER_SHADER_TARGET ${CHAPTER_NAME}_shader)
-    file (GLOB SHADER_SOURCES ${CHAPTER_SHADER}.frag ${CHAPTER_SHADER}.vert ${CHAPTER_SHADER}.comp)
-    add_shaders_target (${CHAPTER_SHADER_TARGET} CHAPTER_NAME ${CHAPTER_NAME} SOURCES ${SHADER_SOURCES})
-    add_dependencies (${CHAPTER_NAME} ${CHAPTER_SHADER_TARGET})
-
-    set (CHAPTER_SHADER_SLANG_TARGET ${CHAPTER_NAME}_slang_shader)
-    file (GLOB SHADER_SLANG_SOURCES ${CHAPTER_SHADER}.slang)
-    if(SHADER_SLANG_SOURCES)
-      add_slang_shader_target( ${CHAPTER_SHADER_SLANG_TARGET} CHAPTER_NAME ${CHAPTER_NAME} SOURCES ${SHADER_SLANG_SOURCES})
-      add_dependencies(${CHAPTER_NAME} ${CHAPTER_SHADER_SLANG_TARGET})
-    endif()
-  endif ()
-  if (DEFINED CHAPTER_LIBS)
-    target_link_libraries (${CHAPTER_NAME} ${CHAPTER_LIBS})
-  endif ()
   if (DEFINED CHAPTER_MODELS)
     list(TRANSFORM CHAPTER_MODELS PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/assets/")
-    file (COPY ${CHAPTER_MODELS} DESTINATION ${CMAKE_BINARY_DIR}/${CHAPTER_NAME}/models)
-    
-    if(${CMAKE_GENERATOR} MATCHES "Visual Studio.*" OR 
-      ${CMAKE_GENERATOR} MATCHES "Ninja Multi-Config")
-      sync_directory(
-        "${CMAKE_BINARY_DIR}/${CHAPTER_NAME}/models"
-        "${CMAKE_BINARY_DIR}/${CHAPTER_NAME}/$<CONFIG>/models"
-        ${CHAPTER_NAME}
-        "${CHAPTER_NAME} - Models"
-      )
-    endif()
   endif ()
   if (DEFINED CHAPTER_TEXTURES)
     list(TRANSFORM CHAPTER_TEXTURES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/assets/")
-    file (COPY ${CHAPTER_TEXTURES} DESTINATION ${CMAKE_BINARY_DIR}/${CHAPTER_NAME}/textures)
-
-    if(${CMAKE_GENERATOR} MATCHES "Visual Studio.*" OR 
-      ${CMAKE_GENERATOR} MATCHES "Ninja Multi-Config")
-      sync_directory(
-        "${CMAKE_BINARY_DIR}/${CHAPTER_NAME}/textures"
-        "${CMAKE_BINARY_DIR}/${CHAPTER_NAME}/$<CONFIG>/textures"
-        ${CHAPTER_NAME}
-        "${CHAPTER_NAME} - Textures"
-      )  
-    endif()
   endif ()
+
+  set (CHAPTER_TARGETS ${CHAPTER_NAME})
+  if(ENABLE_CPP20_MODULE AND VULKAN_HPP_MODULE_AVAILABLE)
+    list (APPEND CHAPTER_TARGETS ${CHAPTER_NAME}_cpp20_modules)
+  endif()
+
+  foreach (CHAPTER_TARGET IN LISTS CHAPTER_TARGETS)
+    add_executable (${CHAPTER_TARGET} ${CHAPTER_NAME}.cpp)
+    set_target_properties (${CHAPTER_TARGET} PROPERTIES
+      RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/${CHAPTER_TARGET})
+    set_target_properties (${CHAPTER_TARGET} PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+    target_link_libraries (${CHAPTER_TARGET} Vulkan::Vulkan glfw)
+    target_include_directories (${CHAPTER_TARGET} PRIVATE ${STB_INCLUDEDIR})
+
+    if (CHAPTER_TARGET STREQUAL CHAPTER_NAME)
+      set_target_properties (${CHAPTER_TARGET} PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+      target_compile_definitions (${CHAPTER_TARGET} PRIVATE ${VULKAN_HPP_DEFINITIONS})
+    else()
+      # Compiler launchers are disabled, as C++ modules are not supported by ccache or sccache
+      target_link_libraries (${CHAPTER_TARGET} Vulkan::HppModule)
+      set_target_properties (${CHAPTER_TARGET} PROPERTIES CXX_SCAN_FOR_MODULES ON CXX_COMPILER_LAUNCHER "")
+      target_compile_definitions (${CHAPTER_TARGET} PRIVATE USE_CPP20_MODULES=1)
+    endif()
+
+    if(WIN32)
+      if(${CMAKE_GENERATOR} MATCHES "Visual Studio.*")
+        set_target_properties(${CHAPTER_TARGET} PROPERTIES VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:${CHAPTER_TARGET}>")
+      endif()
+    endif()
+
+    if (DEFINED CHAPTER_SHADER)
+      set (CHAPTER_SHADER_TARGET ${CHAPTER_TARGET}_shader)
+      file (GLOB SHADER_SOURCES ${CHAPTER_SHADER}.frag ${CHAPTER_SHADER}.vert ${CHAPTER_SHADER}.comp)
+      add_shaders_target (${CHAPTER_SHADER_TARGET} CHAPTER_NAME ${CHAPTER_TARGET} SOURCES ${SHADER_SOURCES})
+      add_dependencies (${CHAPTER_TARGET} ${CHAPTER_SHADER_TARGET})
+
+      set (CHAPTER_SHADER_SLANG_TARGET ${CHAPTER_TARGET}_slang_shader)
+      file (GLOB SHADER_SLANG_SOURCES ${CHAPTER_SHADER}.slang)
+      if(SHADER_SLANG_SOURCES)
+        add_slang_shader_target( ${CHAPTER_SHADER_SLANG_TARGET} CHAPTER_NAME ${CHAPTER_TARGET} SOURCES ${SHADER_SLANG_SOURCES})
+        add_dependencies(${CHAPTER_TARGET} ${CHAPTER_SHADER_SLANG_TARGET})
+      endif()
+    endif ()
+    if (DEFINED CHAPTER_LIBS)
+      target_link_libraries (${CHAPTER_TARGET} ${CHAPTER_LIBS})
+    endif ()
+    if (DEFINED CHAPTER_MODELS)
+      file (COPY ${CHAPTER_MODELS} DESTINATION ${CMAKE_BINARY_DIR}/${CHAPTER_TARGET}/models)
+
+      if(${CMAKE_GENERATOR} MATCHES "Visual Studio.*" OR
+        ${CMAKE_GENERATOR} MATCHES "Ninja Multi-Config")
+        sync_directory(
+          "${CMAKE_BINARY_DIR}/${CHAPTER_TARGET}/models"
+          "${CMAKE_BINARY_DIR}/${CHAPTER_TARGET}/$<CONFIG>/models"
+          ${CHAPTER_TARGET}
+          "${CHAPTER_TARGET} - Models"
+        )
+      endif()
+    endif ()
+    if (DEFINED CHAPTER_TEXTURES)
+      file (COPY ${CHAPTER_TEXTURES} DESTINATION ${CMAKE_BINARY_DIR}/${CHAPTER_TARGET}/textures)
+
+      if(${CMAKE_GENERATOR} MATCHES "Visual Studio.*" OR
+        ${CMAKE_GENERATOR} MATCHES "Ninja Multi-Config")
+        sync_directory(
+          "${CMAKE_BINARY_DIR}/${CHAPTER_TARGET}/textures"
+          "${CMAKE_BINARY_DIR}/${CHAPTER_TARGET}/$<CONFIG>/textures"
+          ${CHAPTER_TARGET}
+          "${CHAPTER_TARGET} - Textures"
+        )
+      endif()
+    endif ()
+  endforeach ()
 endfunction ()
 
 function(sync_directory SRC_DIR DST_DIR TARGET_NAME LABEL)

@@ -79,14 +79,10 @@ jobs:
           fi
 
   build:
-    # Keeps the existing job names, and adds ", C++ modules" for the jobs that build the Vulkan-Hpp C++20 module
-    name: build (${{ matrix.os }}${{ matrix.modules && ', C++ modules' || '' }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        # `import std` needs CMake 4.5 and a Ninja generator, as in the Vulkan-Hpp and Vulkan-Headers CI
-        modules: [false, true]
         include:
           - os: ubuntu-latest
             ccache: ccache
@@ -114,26 +110,16 @@ jobs:
               chmod +x scripts/install_dependencies_linux.sh
               ./scripts/install_dependencies_linux.sh
             test-cmd: |
-              if [ -f "00_base_code/00_base_code" ]; then
-                echo "00_base_code built successfully"
-              else
-                echo "00_base_code build failed"
-                exit 1
-              fi
-
-              if [ -f "15_hello_triangle/15_hello_triangle" ]; then
-                echo "15_hello_triangle built successfully"
-              else
-                echo "15_hello_triangle build failed"
-                exit 1
-              fi
-
-              if [ -f "31_compute_shader/31_compute_shader" ]; then
-                echo "31_compute_shader built successfully"
-              else
-                echo "31_compute_shader build failed"
-                exit 1
-              fi
+              for chapter in 00_base_code 15_hello_triangle 31_compute_shader; do
+                for target in "$chapter" "${chapter}_cpp20_modules"; do
+                  if [ -f "$target/$target" ]; then
+                    echo "$target built successfully"
+                  else
+                    echo "$target build failed"
+                    exit 1
+                  fi
+                done
+              done
           - os: windows-latest
             ccache: sccache
             vulkan-install: |
@@ -198,25 +184,15 @@ jobs:
               .\scripts\install_dependencies_windows.bat
               echo "CMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" >> $env:GITHUB_ENV
             test-cmd: |
-              if (Test-Path "00_base_code/Release/00_base_code.exe") {
-                echo "00_base_code built successfully"
-              } else {
-                echo "00_base_code build failed"
-                exit 1
-              }
-
-              if (Test-Path "15_hello_triangle/Release/15_hello_triangle.exe") {
-                echo "15_hello_triangle built successfully"
-              } else {
-                echo "15_hello_triangle build failed"
-                exit 1
-              }
-
-              if (Test-Path "31_compute_shader/Release/31_compute_shader.exe") {
-                echo "31_compute_shader built successfully"
-              } else {
-                echo "31_compute_shader build failed"
-                exit 1
+              foreach ($chapter in "00_base_code", "15_hello_triangle", "31_compute_shader") {
+                foreach ($target in $chapter, "${chapter}_cpp20_modules") {
+                  if (Test-Path "$target/Release/$target.exe") {
+                    echo "$target built successfully"
+                  } else {
+                    echo "$target build failed"
+                    exit 1
+                  }
+                }
               }
 
     runs-on: ${{ matrix.os }}
@@ -244,7 +220,7 @@ jobs:
         id: vulkan-sdk-version
         run: echo "version=$(Invoke-RestMethod https://vulkan.lunarg.com/sdk/latest/windows.txt)" >> $env:GITHUB_OUTPUT
 
-      # Keyed on the SDK version only, so that a new SDK release replaces the cached one
+      # The cache is keyed on the SDK version only, so that it is refreshed when a new SDK is released
       - name: Cache Vulkan SDK (Windows)
         if: runner.os == 'Windows'
         uses: actions/cache@v3
@@ -261,9 +237,8 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-apt-
 
-      # ccache and sccache don't support compiling C++ modules, so the module jobs build without them
+      # ccache and sccache are disabled for the `_cpp20_modules` targets in CMakeLists.txt
       - name: Cache ccache files
-        if: ${{ !matrix.modules }}
         uses: actions/cache@v3
         with:
           path: |
@@ -284,18 +259,18 @@ jobs:
             ${{ runner.os }}-vulkan-sdk-${{ hashFiles('**/CMakeLists.txt') }}-
             ${{ runner.os }}-vulkan-sdk-
 
+      # ccache is used only as a CMake compiler launcher, so that it can be disabled for each target
       - name: Install ccache (Ubuntu)
-        if: runner.os == 'Linux' && !matrix.modules
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y ccache
           ccache --max-size=2G
           ccache -z
           echo "CCACHE_DIR=$HOME/.ccache" >> $GITHUB_ENV
-          echo "PATH=/usr/lib/ccache:$PATH" >> $GITHUB_ENV
 
       - name: Cache sccache binary (Windows)
-        if: runner.os == 'Windows' && !matrix.modules
+        if: runner.os == 'Windows'
         id: cache-sccache
         uses: actions/cache@v3
         with:
@@ -303,7 +278,7 @@ jobs:
           key: ${{ runner.os }}-sccache-0.5.4
 
       - name: Install sccache (Windows)
-        if: runner.os == 'Windows' && !matrix.modules
+        if: runner.os == 'Windows'
         run: |
           if (Test-Path "$env:RUNNER_TEMP\sccache\sccache.exe") {
             Write-Host "Using cached sccache binary"
@@ -329,21 +304,20 @@ jobs:
       - name: Install dependencies
         run: ${{ matrix.deps-install }}
 
-      - name: Setup CMake (C++ modules)
-        if: matrix.modules
+      # CMake 4.5.0 and Ninja are required for `import std;` support
+      - name: Setup CMake
         uses: lukka/get-cmake@latest
         with:
-          cmakeVersion: latest # `import std` requires CMake 4.5
+          cmakeVersion: latest
 
-      - name: Setup Clang (Ubuntu, C++ modules)
-        if: runner.os == 'Linux' && matrix.modules
-        # clang-tools provides clang-scan-deps, which CMake uses to scan for modules
+      - name: Setup Clang (Ubuntu)
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y clang-tools-22
 
-      - name: Setup MSVC (Windows, C++ modules)
-        if: runner.os == 'Windows' && matrix.modules
+      - name: Setup MSVC (Windows)
+        if: runner.os == 'Windows'
         uses: TheMrMilchmann/setup-msvc-dev@v4
         with:
           arch: x64
@@ -396,14 +370,16 @@ jobs:
         if: runner.os == 'Windows'
         run: echo "Skipping build directory caching to avoid stale SDK paths"
 
-      - name: Configure CMake with MSVC (Windows)
+      - name: Configure CMake with MSVC and Ninja (Windows)
         working-directory: ${{github.workspace}}/attachments
-        if: runner.os == 'Windows' && !matrix.modules
+        if: runner.os == 'Windows'
         run: |
           # Ensure we always start from a clean configure to avoid stale paths
           if (Test-Path "build") { Remove-Item -Recurse -Force "build" }
 
-          cmake -B build -DCMAKE_BUILD_TYPE=Release `
+          # Executables are built into `Release/` when the generator is set to Ninja Multi-Config
+          cmake -B build -G "Ninja Multi-Config" `
+            -DENABLE_CPP20_MODULE=ON `
             -DVulkan_INCLUDE_DIR="$env:Vulkan_INCLUDE_DIR" `
             -DVulkan_LIBRARY="$env:Vulkan_LIBRARY" `
             -DCMAKE_PREFIX_PATH="$env:VULKAN_SDK" `
@@ -419,21 +395,6 @@ jobs:
             Write-Host "CMake cache contents:"
             Get-Content "build/CMakeCache.txt" | Select-String -Pattern "Vulkan"
           }
-
-      - name: Configure CMake with MSVC and Ninja (Windows, C++ modules)
-        working-directory: ${{github.workspace}}/attachments
-        if: runner.os == 'Windows' && matrix.modules
-        run: |
-          if (Test-Path "build") { Remove-Item -Recurse -Force "build" }
-
-          # Ninja Multi-Config puts executables in a Release folder, like the Visual Studio generator
-          cmake -B build -G "Ninja Multi-Config" `
-            -DENABLE_CPP20_MODULE=ON `
-            -DVulkan_INCLUDE_DIR="$env:Vulkan_INCLUDE_DIR" `
-            -DVulkan_LIBRARY="$env:Vulkan_LIBRARY" `
-            -DCMAKE_PREFIX_PATH="$env:VULKAN_SDK" `
-            -DCMAKE_PROGRAM_PATH="$env:VULKAN_SDK\Bin" `
-            -DCMAKE_TOOLCHAIN_FILE="$env:CMAKE_TOOLCHAIN_FILE"
 
       - name: Verify Vulkan Installation (Ubuntu)
         if: runner.os == 'Linux'
@@ -451,30 +412,17 @@ jobs:
 
       - name: Configure CMake (Unix)
         working-directory: ${{github.workspace}}/attachments
-        if: runner.os != 'Windows' && !matrix.modules
+        if: runner.os != 'Windows'
         run: |
-          export CC="clang"
-          export CXX="clang++"
-
           # Ensure we always start from a clean configure to avoid stale paths
-          rm -rf build
-
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_CXX_SCAN_FOR_MODULES=ON \
-            -DCMAKE_CXX_FLAGS="-std=c++20" \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
-            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-
-      - name: Configure CMake (Unix, C++ modules)
-        working-directory: ${{github.workspace}}/attachments
-        if: runner.os != 'Windows' && matrix.modules
-        run: |
           rm -rf build
 
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DENABLE_CPP20_MODULE=ON \
             -DCMAKE_C_COMPILER=clang-22 \
-            -DCMAKE_CXX_COMPILER=clang++-22
+            -DCMAKE_CXX_COMPILER=clang++-22 \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Build (Unix)
         if: runner.os != 'Windows'
@@ -500,11 +448,11 @@ jobs:
           exit $LASTEXITCODE
 
       - name: ccache statistics
-        if: runner.os == 'Linux' && !matrix.modules
+        if: runner.os == 'Linux'
         run: ccache -s
 
       - name: sccache statistics
-        if: runner.os == 'Windows' && !matrix.modules
+        if: runner.os == 'Windows'
         run: sccache -s
 
       - name: Test Build Output

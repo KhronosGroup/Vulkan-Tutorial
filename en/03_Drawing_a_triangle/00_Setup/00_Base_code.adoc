@@ -48,10 +48,10 @@ class HelloTriangleApplication {
 The `#if defined(\\__INTELLISENSE__) || !defined(USE_CPP20_MODULES)` block
 chooses between the two ways of using Vulkan-Hpp described in the
 xref:../../02_Build_and_development_environment.adoc#_vulkan_hpp_headers_or_c20_module[build setup].
-Both provide the same functions, structures and enumerations. With
-`-DENABLE_CPP20_MODULE=OFF`, the code includes the `<vulkan/vulkan_raii.hpp>`
-header. With `-DENABLE_CPP20_MODULE=ON`, CMake defines `USE_CPP20_MODULES`,
-and the code writes `import vulkan;` instead.
+Both provide the same functions, structures and enumerations. By default, the
+code includes the `<vulkan/vulkan_raii.hpp>` header. For the `_cpp20_modules`
+targets that `-DENABLE_CPP20_MODULE=ON` adds, CMake defines
+`USE_CPP20_MODULES`, and the code writes `import vulkan;` instead.
 
 WARNING: Put `import vulkan;` after all of your `#include` lines. The `vulkan`
 module imports the C{pp} standard library. This means including any standard

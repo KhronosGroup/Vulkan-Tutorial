@@ -244,6 +244,9 @@ Ubuntu 26.04 or later.
 cmake -G Ninja -DENABLE_CPP20_MODULE=ON ..
 ----
 
+This adds a `<chapter>_cpp20_modules` target for each chapter, such as
+`15_hello_triangle_cpp20_modules`, next to the targets that use the headers.
+
 If your setup doesn't meet the requirements, the configure step fails with an
 error; this usually means something in your toolchain is incorrect.
 
@@ -283,9 +286,9 @@ target_link_libraries(${PROJECT_NAME} PRIVATE Vulkan::HppModule)
 set_target_properties(${PROJECT_NAME} PROPERTIES CXX_SCAN_FOR_MODULES ON)
 ----
 
-The CMakeLists in the attachments also defines `USE_CPP20_MODULES` for each
-chapter, which means the `vulkan` C{pp} module is imported instead of using
-headers. A base example is in
+The CMakeLists in the attachments also defines `USE_CPP20_MODULES` for the
+`_cpp20_modules` targets, which means the `vulkan` C{pp} module is imported
+instead of using headers. A base example is in
 xref:03_Drawing_a_triangle/00_Setup/00_Base_code.adoc[Base code].
 
 [discrete]

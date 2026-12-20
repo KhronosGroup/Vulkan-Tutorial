@@ -185,6 +185,7 @@ To deepen your understanding of lighting models, here are some valuable resource
 * link:https://google.github.io/filament/Filament.html[Filament Material System] - Google's real-time PBR rendering engine documentation
 * link:https://github.com/KhronosGroup/glTF/tree/master/specification/2.0#materials[glTF 2.0 Material Specification] - Details on how PBR is implemented in glTF
 * link:https://developer.nvidia.com/gpugems/gpugems/part-iii-materials[GPU Gems: Materials] - Collection of articles on advanced material rendering
+* link:https://blenderapi.com/render-glossary/shaders/fresnel-microfacet-ggx-explorer[Fresnel and Microfacet GGX Explorer] - Interactive browser lab comparing exact Fresnel vs. Schlick, GGX vs. Beckmann lobes, and single-scatter vs. multiscatter GGX
 
 In the next section, we'll explore how to use push constants to efficiently pass material properties to our shaders.
 

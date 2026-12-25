@@ -275,11 +275,14 @@ void recordCommandBuffer(uint32_t imageIndex)
       .resolveImageView   = swapChainImageViews[imageIndex],
       .resolveImageLayout = vk::ImageLayout::eColorAttachmentOptimal,
       .loadOp             = vk::AttachmentLoadOp::eClear,
-      .storeOp            = vk::AttachmentStoreOp::eStore,
+      .storeOp            = vk::AttachmentStoreOp::eDontCare,
       .clearValue         = clearColor};
   ...
 }
 ----
+
+Note that `storeOp` only applies to the multisampled image itself.
+The resolved result is written to the swap chain image regardless, and since we don't need the individual samples afterwards, we can use `vk::AttachmentStoreOp::eDontCare`.
 
 Now run your program, and you should see the following:
 

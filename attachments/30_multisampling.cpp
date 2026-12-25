@@ -1090,7 +1090,7 @@ class HelloTriangleApplication
 		    .resolveImageView   = swapChainImageViews[imageIndex],
 		    .resolveImageLayout = vk::ImageLayout::eColorAttachmentOptimal,
 		    .loadOp             = vk::AttachmentLoadOp::eClear,
-		    .storeOp            = vk::AttachmentStoreOp::eStore,
+		    .storeOp            = vk::AttachmentStoreOp::eDontCare,
 		    .clearValue         = clearColor};
 
 		// Depth attachment

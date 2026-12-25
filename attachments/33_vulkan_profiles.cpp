@@ -563,7 +563,7 @@ class HelloTriangleApplication
 		    .format         = swapChainSurfaceFormat.format,
 		    .samples        = msaaSamples,
 		    .loadOp         = vk::AttachmentLoadOp::eClear,
-		    .storeOp        = vk::AttachmentStoreOp::eStore,
+		    .storeOp        = vk::AttachmentStoreOp::eDontCare,
 		    .stencilLoadOp  = vk::AttachmentLoadOp::eDontCare,
 		    .stencilStoreOp = vk::AttachmentStoreOp::eDontCare,
 		    .initialLayout  = vk::ImageLayout::eUndefined,
@@ -1423,7 +1423,7 @@ class HelloTriangleApplication
 			    .resolveImageView   = *swapChainImageViews[imageIndex],
 			    .resolveImageLayout = vk::ImageLayout::eColorAttachmentOptimal,
 			    .loadOp             = vk::AttachmentLoadOp::eClear,
-			    .storeOp            = vk::AttachmentStoreOp::eStore,
+			    .storeOp            = vk::AttachmentStoreOp::eDontCare,
 			    .clearValue         = clearColor};
 
 			vk::RenderingAttachmentInfo depthAttachment{

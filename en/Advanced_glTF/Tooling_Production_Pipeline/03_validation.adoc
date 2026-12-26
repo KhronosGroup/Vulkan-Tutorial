@@ -18,26 +18,15 @@ Many of these issues would not cause an immediate crash in a lenient loader like
 
 == Installing and Running the Validator
 
-The Khronos glTF-Validator is available as a command-line tool and as a web-based drag-and-drop interface. For integration into a production pipeline, the command-line tool is the right choice. It is distributed as a Dart application; install it via the Dart package manager:
+The Khronos glTF-Validator is available as a command-line tool and as a web-based drag-and-drop interface. For integration into a production pipeline, the command-line tool is the right choice. Download the archive for your operating system and architecture from the link:https://github.com/KhronosGroup/glTF-Validator/releases[official releases]. Extract it and add the directory containing the executable to your PATH.
+
+For example, after downloading the 2.0.0-dev.3.10 Linux x64 archive:
 
 [source,bash]
 ----
-# Install Dart SDK (Linux, using apt)
-sudo apt-get update && sudo apt-get install dart
-
-# Install the validator
-dart pub global activate gltf_validator
-
-# Add Dart's global pub cache to your PATH (if not already done)
-export PATH="$PATH:$HOME/.pub-cache/bin"
-----
-
-On macOS with Homebrew:
-
-[source,bash]
-----
-brew install dart
-dart pub global activate gltf_validator
+mkdir -p "$HOME/.local/bin"
+tar -xJf gltf_validator-2.0.0-dev.3.10-linux64.tar.xz -C "$HOME/.local/bin" gltf_validator
+export PATH="$HOME/.local/bin:$PATH"
 ----
 
 Once installed, validate a file with:
@@ -47,12 +36,15 @@ Once installed, validate a file with:
 gltf_validator character.glb
 ----
 
-For CI integration, use the `--format json` flag to get machine-readable output:
+By default, this writes a JSON report to `character.glb.report.json`.
+For CI integration, use `--stdout` with a single input file to redirect the JSON report to a file of your choice:
 
 [source,bash]
 ----
-gltf_validator --format json character.glb > validation_report.json
+gltf_validator --stdout character.glb > validation_report.json
 ----
+
+Validation logs are written to standard error, separate from the JSON report.
 
 The validator exits with a non-zero status code if any errors are found, which makes it straightforward to fail a CI build on invalid assets.
 

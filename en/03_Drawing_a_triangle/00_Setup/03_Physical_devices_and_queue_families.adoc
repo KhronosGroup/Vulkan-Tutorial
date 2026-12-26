@@ -243,6 +243,10 @@ bool supportsRequiredFeatures = features.template get<vk::PhysicalDeviceVulkan11
                                 features.template get<vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT>().extendedDynamicState;
 ----
 
+The `template` keyword after the dot tells the compiler to read the following member name as a template.
+It is optional here because the types of `physicalDevice` and `features` are known, but it can be necessary in generic code.
+In this call, `getFeatures2` returns a `vk::StructureChain` containing the requested feature structures, and `get<T>()` retrieves the structure of type `T`.
+
 == The complete function
 
 When we put all these pieces together, we get this function for selecting a physical device:

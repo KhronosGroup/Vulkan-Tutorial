@@ -31,6 +31,9 @@ void createDescriptorPool()
 ----
 
 We first need to describe which descriptor types our descriptor sets are going to contain and how many of them, using `vk::DescriptorPoolSize` structures.
+In this example, `descriptorCount` specifies how many uniform buffer descriptors the pool provides in total.
+The sets allocated from the pool share this capacity.
+Three sets with one such descriptor each use the same number of descriptors as one set with three.
 
 [,c++]
 ----

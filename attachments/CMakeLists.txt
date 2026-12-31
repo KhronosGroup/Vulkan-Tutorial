@@ -100,7 +100,7 @@ function (add_shaders_target TARGET)
     COMMAND glslang::validator
     ARGS --target-env vulkan1.0 ${SHADER_SOURCES} --quiet
     WORKING_DIRECTORY ${SHADERS_DIR}
-    DEPENDS ${SHADER_SOURCES}
+    DEPENDS ${SHADERS_DIR} ${SHADER_SOURCES}
     COMMENT "Compiling Shaders for ${TARGET}"
     VERBATIM
     )
